@@ -1,0 +1,268 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'role', 'displayName', 'interests', 'onboardingComplete', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'role', 'displayName', 'interests', 'preferredCity',
+          'preferredCountry', 'guestCount', 'weddingDate', 'onboardingComplete',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && (data.role == 'booker' || data.role == 'provider')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.interests is list && data.interests.size() <= 8
+        && (data.interests.size() == 0 || (data.interests[0] is string && data.interests[0].size() <= 40))
+        && (!('preferredCity' in data) || (data.preferredCity is string && data.preferredCity.size() <= 100))
+        && (!('preferredCountry' in data) || (data.preferredCountry is string && data.preferredCountry.size() <= 100))
+        && (!('guestCount' in data) || (data.guestCount is number && data.guestCount >= 1 && data.guestCount <= 2000))
+        && (!('weddingDate' in data) || (data.weddingDate is string && data.weddingDate.size() <= 20))
+        && data.onboardingComplete is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'subscriptionTier', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'subscriptionTier', 'updatedAt'])
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (data.subscriptionTier == 'free' || data.subscriptionTier == 'trial' || data.subscriptionTier == 'pro')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProvider(data) {
+      return data.keys().hasAll([
+          'ownerId', 'businessName', 'profession', 'kind', 'city', 'country',
+          'basePriceUsd', 'pricingUnit', 'description', 'availableDates',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'businessName', 'profession', 'kind', 'city', 'country',
+          'neighborhood', 'lat', 'lng', 'basePriceUsd', 'pricingUnit',
+          'description', 'availableDates', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120
+        && data.profession is string && data.profession.size() >= 2 && data.profession.size() <= 80
+        && (data.kind in ['venue', 'catering', 'floral', 'photography', 'music', 'officiant'])
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 100
+        && data.country is string && data.country.size() >= 1 && data.country.size() <= 100
+        && (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 100))
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && data.basePriceUsd is number && data.basePriceUsd >= 1 && data.basePriceUsd <= 1000000
+        && (data.pricingUnit in ['event', 'per_guest', 'package'])
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 600
+        && data.availableDates is list && data.availableDates.size() <= 12
+        && (data.availableDates.size() == 0 || (data.availableDates[0] is string && data.availableDates[0].size() <= 30))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookerId', 'bookerName', 'providerId', 'providerOwnerId',
+          'providerName', 'providerProfession', 'providerLocation',
+          'eventDate', 'guestCount', 'totalUsd', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookerId', 'bookerName', 'providerId', 'providerOwnerId',
+          'providerName', 'providerProfession', 'providerLocation',
+          'eventDate', 'guestCount', 'totalUsd', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.bookerId)
+        && data.bookerName is string && data.bookerName.size() >= 1 && data.bookerName.size() <= 100
+        && isValidId(data.providerId)
+        && isValidId(data.providerOwnerId)
+        && data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 120
+        && data.providerProfession is string && data.providerProfession.size() >= 1 && data.providerProfession.size() <= 80
+        && data.providerLocation is string && data.providerLocation.size() >= 1 && data.providerLocation.size() <= 140
+        && data.eventDate is string && data.eventDate.size() >= 4 && data.eventDate.size() <= 30
+        && data.guestCount is number && data.guestCount >= 1 && data.guestCount <= 2000
+        && data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 2000000
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (data.status in ['Requested', 'Confirmed', 'Declined', 'Cancelled'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookingMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'senderRole', 'text', 'createdAt'])
+        && isValidId(data.senderId)
+        && (data.senderRole == 'booker' || data.senderRole == 'provider')
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 800
+        && data.createdAt is timestamp;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // 4. User Profiles & Private PII
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'role', 'displayName', 'interests', 'preferredCity',
+          'preferredCountry', 'guestCount', 'weddingDate',
+          'onboardingComplete', 'updatedAt'
+        ]);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'subscriptionTier', 'updatedAt']);
+      }
+    }
+
+    // 5. Public Provider Directory (Profession + Location)
+    match /providers/{providerId} {
+      allow get: if isValidId(providerId) && (
+        existing().isActive == true || (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if resource.data.isActive == true || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(providerId)
+        && isValidProvider(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(providerId)
+        && isValidProvider(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'profession', 'kind', 'city', 'country',
+          'neighborhood', 'lat', 'lng', 'basePriceUsd', 'pricingUnit',
+          'description', 'availableDates', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(providerId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Bookings & Master-Gated Messages
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn()
+        && isValidId(bookingId)
+        && (existing().bookerId == request.auth.uid || existing().providerOwnerId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.bookerId == request.auth.uid || resource.data.providerOwnerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().bookerId == request.auth.uid
+        && incoming().status == 'Requested'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/providers/$(incoming().providerId))
+        && get(/databases/$(database)/documents/providers/$(incoming().providerId)).data.ownerId == incoming().providerOwnerId;
+      allow update: if isVerified()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && existing().status == 'Requested'
+        && incoming().bookerId == existing().bookerId
+        && incoming().providerId == existing().providerId
+        && incoming().providerOwnerId == existing().providerOwnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (existing().providerOwnerId == request.auth.uid && (incoming().status == 'Confirmed' || incoming().status == 'Declined'))
+          || (existing().bookerId == request.auth.uid && incoming().status == 'Cancelled')
+        );
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidId(bookingId)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/bookings/$(bookingId))
+          && (
+            get(/databases/$(database)/documents/bookings/$(bookingId)).data.bookerId == request.auth.uid
+            || get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerOwnerId == request.auth.uid
+          );
+        allow list: if isSignedIn()
+          && isValidId(bookingId)
+          && exists(/databases/$(database)/documents/bookings/$(bookingId))
+          && (
+            get(/databases/$(database)/documents/bookings/$(bookingId)).data.bookerId == request.auth.uid
+            || get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerOwnerId == request.auth.uid
+          );
+        allow create: if isVerified()
+          && isValidId(bookingId)
+          && isValidId(messageId)
+          && isValidBookingMessage(incoming())
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/bookings/$(bookingId))
+          && (
+            (get(/databases/$(database)/documents/bookings/$(bookingId)).data.bookerId == request.auth.uid && incoming().senderRole == 'booker')
+            || (get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerOwnerId == request.auth.uid && incoming().senderRole == 'provider')
+          );
+      }
+    }
+  }
+}

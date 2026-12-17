@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Public-safe user role and Booker planning preferences (email/PII stored separately in private doc).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["booker", "provider"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "interests": { "type": "array", "description": "Max 8 selected wedding interests for bookers." },
+        "preferredCity": { "type": "string", "maxLength": 100 },
+        "preferredCountry": { "type": "string", "maxLength": 100 },
+        "guestCount": { "type": "number" },
+        "weddingDate": { "type": "string", "maxLength": 20 },
+        "onboardingComplete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "displayName", "interests", "onboardingComplete", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "User Private Contact",
+      "description": "Owner-only PII record storing verified email and subscription tier.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "subscriptionTier": { "type": "string", "enum": ["free", "trial", "pro"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "subscriptionTier", "updatedAt"]
+    },
+    "ProviderListing": {
+      "title": "Provider Listing",
+      "description": "Service provider or venue profile visible to Bookers with profession and exact location.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "profession": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["venue", "catering", "floral", "photography", "music", "officiant"] },
+        "city": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "country": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "neighborhood": { "type": "string", "maxLength": 100 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "basePriceUsd": { "type": "number" },
+        "pricingUnit": { "type": "string", "enum": ["event", "per_guest", "package"] },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "availableDates": { "type": "array", "description": "Max 12 ISO dates." },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessName", "profession", "kind", "city", "country", "basePriceUsd", "pricingUnit", "description", "availableDates", "isActive", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking Request",
+      "description": "Booking or inquiry record connecting a Booker and a Provider.",
+      "type": "object",
+      "properties": {
+        "bookerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "providerProfession": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "providerLocation": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "eventDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "guestCount": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Requested", "Confirmed", "Declined", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookerId", "bookerName", "providerId", "providerOwnerId", "providerName", "providerProfession", "providerLocation", "eventDate", "guestCount", "totalUsd", "status", "createdAt", "updatedAt"]
+    },
+    "BookingMessage": {
+      "title": "Booking Thread Message",
+      "description": "Message inside a booking thread between Booker and Provider.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["booker", "provider"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderRole", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User role (booker or provider) and planning preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only PII (email and subscription tier)."
+    },
+    "/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderListing" },
+      "description": "Public directory of providers who want to get booked, showing profession and location."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Bookings between Bookers and Providers."
+    },
+    "/bookings/{bookingId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/BookingMessage" },
+      "description": "Direct messages scoped to booking participants."
+    }
+  }
+}
